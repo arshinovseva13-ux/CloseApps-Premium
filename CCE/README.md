@@ -7,7 +7,8 @@ CCE is the chess-engine project hosted inside CloseApps-Premium. The first imple
 - [x] Create an isolated CCE workspace in the repository.
 - [x] Add a reproducible build entry point that checks out upstream Stockfish and builds it.
 - [x] Add a CCE-prefixed UCI adapter and automated protocol smoke test.
-- [ ] Establish a baseline strength benchmark and record hardware/build settings.
+- [x] Add a paired-color UCI match runner that records PGN and benchmark settings.
+- [ ] Run a sufficiently large baseline match and establish confidence intervals.
 - [ ] Evaluate proposed engine changes with repeatable self-play tests before adopting them.
 
 **Important:** this first milestone is an integration scaffold, not a new chess algorithm or a claim that CCE is stronger than Stockfish. Until CCE has independently tested changes, its playing strength is the strength of the exact upstream Stockfish revision built by the script.
@@ -35,6 +36,10 @@ The executable is copied to `CCE/dist/stockfish`. Start the CCE UCI adapter with
 ## CCE UCI adapter
 
 `cce.py` launches the Stockfish backend and exposes it through UCI as `CCE (Stockfish backend)`. It maps `CCE Threads`, `CCE Hash`, and `CCE Skill Level` to the corresponding backend options. The adapter does not change Stockfish search or evaluation strength; it is an integration layer, not a new engine core.
+
+## Strength testing
+
+Install the optional benchmark dependency with `python3 -m pip install -r CCE/requirements-bench.txt`. Example: `python3 CCE/bench/match.py --reference CCE/dist/stockfish --games 20 --move-time 0.2`. The default candidate is the CCE adapter; the reference is the direct Stockfish executable. Games are paired by color and saved as PGN. Increase the game count and use SPRT or confidence intervals before accepting any claimed strength change. Tiny matches are smoke tests, not evidence of superiority.
 
 ## Upstream and licensing
 
