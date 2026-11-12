@@ -1,6 +1,6 @@
-"""CLAUSE-OPT v0.2: hybrid matrix/adaptive optimizer.
+"""CLAUSE-OPT v1.0.0: hybrid matrix/adaptive optimizer.
 
-Research prototype. Matrix parameters use a Muon-inspired Newton-Schulz
+Stable first public API release. Matrix parameters use a Muon-inspired Newton-Schulz
 orthogonalized momentum update; other parameters use an AdamW-style update.
 No performance advantage is claimed before controlled testing.
 """
@@ -50,7 +50,7 @@ class ClauseOpt(Optimizer):
             raise ValueError("betas must contain two finite values in [0, 1)")
         if not math.isfinite(momentum) or not 0 <= momentum < 1:
             raise ValueError("momentum must be finite and in [0, 1)")
-        if not isinstance(matrix_steps, int) or matrix_steps < 1:
+        if not isinstance(matrix_steps, int) or isinstance(matrix_steps, bool) or matrix_steps < 1:
             raise ValueError("matrix_steps must be a positive integer")
         if not math.isfinite(matrix_lr_scale) or matrix_lr_scale <= 0:
             raise ValueError("matrix_lr_scale must be finite and positive")
@@ -58,6 +58,8 @@ class ClauseOpt(Optimizer):
             not math.isfinite(max_update_ratio) or max_update_ratio <= 0
         ):
             raise ValueError("max_update_ratio must be finite and positive, or None")
+        if not isinstance(nesterov, bool):
+            raise ValueError("nesterov must be a boolean")
         if algorithm not in {"auto", "matrix", "adaptive"}:
             raise ValueError("algorithm must be 'auto', 'matrix', or 'adaptive'")
 
@@ -125,9 +127,11 @@ class ClauseOpt(Optimizer):
                 if not parameter.is_floating_point():
                     raise TypeError("CLAUSE-OPT requires floating-point parameters")
                 if grad.is_sparse:
-                    raise RuntimeError("CLAUSE-OPT v0.2 does not support sparse gradients")
+                    raise RuntimeError("CLAUSE-OPT v1.0.0 does not support sparse gradients")
 
                 chosen = algorithm
+                if chosen not in {"auto", "matrix", "adaptive"}:
+                    raise ValueError("algorithm must be 'auto', 'matrix', or 'adaptive'")
                 if chosen == "auto":
                     chosen = "matrix" if parameter.ndim == 2 else "adaptive"
                 if chosen == "matrix" and parameter.ndim != 2:
