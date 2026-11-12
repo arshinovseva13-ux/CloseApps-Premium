@@ -6,7 +6,7 @@ CCE is the chess-engine project hosted inside CloseApps-Premium. The first imple
 
 - [x] Create an isolated CCE workspace in the repository.
 - [x] Add a reproducible build entry point that checks out upstream Stockfish and builds it.
-- [ ] Add a UCI integration layer and automated protocol tests.
+- [x] Add a CCE-prefixed UCI adapter and automated protocol smoke test.
 - [ ] Establish a baseline strength benchmark and record hardware/build settings.
 - [ ] Evaluate proposed engine changes with repeatable self-play tests before adopting them.
 
@@ -30,7 +30,11 @@ Optional environment variables:
 - `JOBS`: parallel build jobs (default: 2).
 - `BUILD_DIR`: temporary source/build directory (default: `CCE/.build`).
 
-The executable is copied to `CCE/dist/stockfish`.
+The executable is copied to `CCE/dist/stockfish`. Start the CCE UCI adapter with `python3 CCE/cce.py` (or set `CCE_ENGINE_PATH` to another Stockfish-compatible executable).
+
+## CCE UCI adapter
+
+`cce.py` launches the Stockfish backend and exposes it through UCI as `CCE (Stockfish backend)`. It maps `CCE Threads`, `CCE Hash`, and `CCE Skill Level` to the corresponding backend options. The adapter does not change Stockfish search or evaluation strength; it is an integration layer, not a new engine core.
 
 ## Upstream and licensing
 
