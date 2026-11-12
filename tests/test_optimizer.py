@@ -108,3 +108,43 @@ def test_rectangular_matrix_update_is_finite():
     parameter.grad = torch.randn_like(parameter)
     optimizer.step()
     assert torch.isfinite(parameter).all()
+
+
+def test_sparse_gradients_are_rejected():
+    parameter = torch.nn.Parameter(torch.ones(4))
+    optimizer = ClauseOpt([parameter], lr=1e-3)
+    parameter.grad = torch.sparse_coo_tensor(
+        torch.tensor([[1]]), torch.tensor([1.0]), size=(4,)
+    )
+    with pytest.raises(RuntimeError, match="sparse gradients"):
+        optimizer.step()
+
+
+def test_invalid_parameter_group_algorithm_is_rejected():
+    parameter = torch.nn.Parameter(torch.ones(2, 2))
+    optimizer = ClauseOpt(
+        [{"params": [parameter], "algorithm": "not-an-algorithm"}],
+        lr=1e-3,
+    )
+    parameter.grad = torch.ones_like(parameter)
+    with pytest.raises(ValueError, match="algorithm must be"):
+        optimizer.step()
+
+
+def test_nesterov_must_be_boolean():
+    with pytest.raises(ValueError, match="nesterov"):
+        ClauseOpt([torch.nn.Parameter(torch.ones(2, 2))], nesterov=1)
+
+
+def test_matrix_steps_rejects_boolean():
+    with pytest.raises(ValueError, match="matrix_steps"):
+        ClauseOpt([torch.nn.Parameter(torch.ones(2, 2))], matrix_steps=True)
+
+
+def test_parameters_without_gradients_are_untouched():
+    parameter = torch.nn.Parameter(torch.ones(3))
+    optimizer = ClauseOpt([parameter], lr=1e-2)
+    before = parameter.detach().clone()
+    optimizer.step()
+    assert torch.equal(parameter, before)
+    assert len(optimizer.state) == 0
