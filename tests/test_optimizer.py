@@ -1,3 +1,4 @@
+import pytest
 import torch
 
 from clause_opt import ClauseOpt
@@ -39,12 +40,8 @@ def test_matrix_algorithm_rejects_non_matrix_parameter():
         [{"params": [vector], "algorithm": "matrix"}], lr=1e-3
     )
     vector.grad = torch.ones_like(vector)
-    try:
+    with pytest.raises(ValueError, match="2-D"):
         optimizer.step()
-    except ValueError as exc:
-        assert "2-D" in str(exc)
-    else:
-        raise AssertionError("Expected ValueError")
 
 
 def test_state_dict_round_trip():
@@ -60,11 +57,54 @@ def test_state_dict_round_trip():
     assert "momentum_buffer" in second_optimizer.state[second_parameter]
 
 
-def test_trust_region_keeps_update_finite():
+def test_trust_region_keeps_update_finite_for_zero_parameter():
     parameter = torch.nn.Parameter(torch.zeros(4, 4))
     optimizer = ClauseOpt(
         [parameter], lr=1.0, weight_decay=0.0, max_update_ratio=0.01
     )
     parameter.grad = torch.ones_like(parameter)
+    optimizer.step()
+    assert torch.isfinite(parameter).all()
+    assert torch.linalg.vector_norm(parameter) <= 0.01 * 1e-8 * 1.001
+
+
+def test_closure_returns_loss_and_updates_parameter():
+    parameter = torch.nn.Parameter(torch.tensor([2.0]))
+    optimizer = ClauseOpt([parameter], lr=1e-2, weight_decay=0.0)
+
+    def closure():
+        optimizer.zero_grad()
+        loss = parameter.square().sum()
+        loss.backward()
+        return loss
+
+    loss = optimizer.step(closure)
+    assert loss.item() == pytest.approx(4.0)
+    assert parameter.item() < 2.0
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"lr": float("nan")},
+        {"eps": float("inf")},
+        {"weight_decay": -1.0},
+        {"betas": (0.9, 1.0)},
+        {"momentum": 1.0},
+        {"matrix_steps": 0},
+        {"matrix_lr_scale": float("nan")},
+        {"max_update_ratio": 0.0},
+        {"algorithm": "unknown"},
+    ],
+)
+def test_rejects_invalid_hyperparameters(kwargs):
+    with pytest.raises(ValueError):
+        ClauseOpt([torch.nn.Parameter(torch.ones(2, 2))], **kwargs)
+
+
+def test_rectangular_matrix_update_is_finite():
+    parameter = torch.nn.Parameter(torch.randn(5, 9))
+    optimizer = ClauseOpt([parameter], lr=1e-3, weight_decay=0.0)
+    parameter.grad = torch.randn_like(parameter)
     optimizer.step()
     assert torch.isfinite(parameter).all()
