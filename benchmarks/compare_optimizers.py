@@ -44,7 +44,7 @@ def make_data(seed: int, batches: int, batch_size: int, seq: int, vocab: int):
 def build_optimizers(model, name, matrix_lr_scale=1.0):
     if name == "AdamW":
         return [torch.optim.AdamW(model.parameters(), lr=2e-3, weight_decay=0.01)]
-    if name == "CLAUSE-OPT":
+    if name.startswith("CLAUSE-OPT"):
         adaptive_names = ("embedding.", "head.", "norm.")
         adaptive, matrix = [], []
         for parameter_name, parameter in model.named_parameters():
