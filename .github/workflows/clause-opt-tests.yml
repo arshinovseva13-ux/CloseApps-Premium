@@ -33,7 +33,7 @@ jobs:
       - name: Run tests
         run: pytest -q
       - name: Run controlled synthetic comparison
-        run: python benchmarks/compare_optimizers.py --steps 100 --seeds 3
+        run: python benchmarks/compare_optimizers.py --steps 100 --seeds 3 --device cpu
       - name: Upload benchmark results
         uses: actions/upload-artifact@v4
         with:
