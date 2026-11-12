@@ -1,0 +1,39 @@
+name: CLAUSE-OPT tests and benchmark
+
+concurrency:
+  group: clause-opt-${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
+
+on:
+  pull_request:
+    paths:
+      - "clause_opt/**"
+      - "tests/**"
+      - "benchmarks/**"
+      - "pyproject.toml"
+      - ".github/workflows/clause-opt-tests.yml"
+  workflow_dispatch:
+
+jobs:
+  test-and-benchmark:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.1"
+          python -m pip install numpy pytest
+          python -m pip install -e . --no-deps
+      - name: Run tests
+        run: python -m pytest -q
+      - name: Run controlled synthetic comparison
+        run: python benchmarks/compare_optimizers.py --steps 100 --seeds 3 --device cpu
+      - name: Upload benchmark results
+        uses: actions/upload-artifact@v4
+        with:
+          name: clause-opt-benchmark-results
+          path: benchmark-results.json
