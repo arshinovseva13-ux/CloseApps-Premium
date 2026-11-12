@@ -1,8 +1,8 @@
-"""CLAUSE-OPT v0.1: hybrid matrix/AdamW optimizer.
+"""CLAUSE-OPT v0.2: hybrid matrix/adaptive optimizer.
 
 Research prototype. Matrix parameters use a Muon-inspired Newton-Schulz
-orthogonalized momentum update; vector and explicitly adaptive parameters
-use AdamW. No performance advantage is claimed before controlled testing.
+orthogonalized momentum update; other parameters use an AdamW-style update.
+No performance advantage is claimed before controlled testing.
 """
 from __future__ import annotations
 
@@ -15,14 +15,15 @@ from torch.optim import Optimizer
 
 
 class ClauseOpt(Optimizer):
-    """Hybrid optimizer for dense PyTorch parameters.
+    """Hybrid optimizer for dense floating-point PyTorch parameters.
 
     Group algorithm values:
       matrix: 2-D momentum plus Newton-Schulz update
       adaptive: AdamW-style update
       auto: matrix for 2-D tensors, adaptive otherwise
 
-    Embeddings and output heads can be assigned to an adaptive group.
+    Embeddings, normalization parameters, biases and output heads can be
+    assigned explicitly to an adaptive group.
     """
 
     def __init__(
@@ -39,20 +40,26 @@ class ClauseOpt(Optimizer):
         max_update_ratio: Optional[float] = 0.05,
         algorithm: str = "auto",
     ) -> None:
-        if lr < 0:
-            raise ValueError(f"Invalid learning rate: {lr}")
-        if eps <= 0 or weight_decay < 0:
-            raise ValueError("eps must be positive and weight_decay non-negative")
-        if not (0.0 <= betas[0] < 1.0 and 0.0 <= betas[1] < 1.0):
-            raise ValueError(f"Invalid betas: {betas}")
-        if not 0.0 <= momentum < 1.0:
-            raise ValueError(f"Invalid momentum: {momentum}")
-        if matrix_steps < 1 or matrix_lr_scale <= 0:
-            raise ValueError("matrix_steps must be >= 1 and matrix_lr_scale > 0")
-        if max_update_ratio is not None and max_update_ratio <= 0:
-            raise ValueError("max_update_ratio must be > 0 or None")
+        if not math.isfinite(lr) or lr < 0:
+            raise ValueError("lr must be finite and non-negative")
+        if not math.isfinite(eps) or eps <= 0:
+            raise ValueError("eps must be finite and positive")
+        if not math.isfinite(weight_decay) or weight_decay < 0:
+            raise ValueError("weight_decay must be finite and non-negative")
+        if len(betas) != 2 or not all(math.isfinite(x) and 0 <= x < 1 for x in betas):
+            raise ValueError("betas must contain two finite values in [0, 1)")
+        if not math.isfinite(momentum) or not 0 <= momentum < 1:
+            raise ValueError("momentum must be finite and in [0, 1)")
+        if not isinstance(matrix_steps, int) or matrix_steps < 1:
+            raise ValueError("matrix_steps must be a positive integer")
+        if not math.isfinite(matrix_lr_scale) or matrix_lr_scale <= 0:
+            raise ValueError("matrix_lr_scale must be finite and positive")
+        if max_update_ratio is not None and (
+            not math.isfinite(max_update_ratio) or max_update_ratio <= 0
+        ):
+            raise ValueError("max_update_ratio must be finite and positive, or None")
         if algorithm not in {"auto", "matrix", "adaptive"}:
-            raise ValueError("Unknown algorithm")
+            raise ValueError("algorithm must be 'auto', 'matrix', or 'adaptive'")
 
         defaults = dict(
             lr=lr, betas=betas, eps=eps, weight_decay=weight_decay,
@@ -65,7 +72,7 @@ class ClauseOpt(Optimizer):
     @staticmethod
     @torch.no_grad()
     def _orthogonalize(matrix: Tensor, steps: int, eps: float) -> Tensor:
-        """Approximate a semi-orthogonal matrix using Newton-Schulz iterations."""
+        """Approximate a semi-orthogonal matrix with Newton-Schulz iterations."""
         if matrix.ndim != 2:
             raise ValueError("Newton-Schulz input must be 2-D")
         x = matrix.float()
@@ -83,17 +90,19 @@ class ClauseOpt(Optimizer):
 
     @staticmethod
     def _trust_scale(
-        parameter: Tensor, update: Tensor, lr: float,
-        max_ratio: Optional[float], eps: float,
-    ) -> float:
+        parameter: Tensor,
+        update: Tensor,
+        lr: float,
+        max_ratio: Optional[float],
+        eps: float,
+    ) -> Tensor:
+        """Return a device-side scale; avoid a GPU-to-CPU scalar sync."""
         if max_ratio is None:
-            return 1.0
-        p_norm = torch.linalg.vector_norm(parameter.float())
+            return torch.ones((), device=parameter.device, dtype=torch.float32)
+        p_norm = torch.linalg.vector_norm(parameter.detach().float())
         u_norm = torch.linalg.vector_norm(update.float())
-        ratio = float((lr * u_norm / (p_norm + eps)).item())
-        if not math.isfinite(ratio):
-            return 0.0
-        return 1.0 if ratio <= max_ratio else max_ratio / max(ratio, eps)
+        ratio = lr * u_norm / (p_norm + eps)
+        return (max_ratio / (ratio + eps)).clamp(max=1.0)
 
     @torch.no_grad()
     def step(self, closure: Optional[Callable[[], float]] = None):
@@ -113,8 +122,10 @@ class ClauseOpt(Optimizer):
                 grad = parameter.grad
                 if grad is None:
                     continue
+                if not parameter.is_floating_point():
+                    raise TypeError("CLAUSE-OPT requires floating-point parameters")
                 if grad.is_sparse:
-                    raise RuntimeError("CLAUSE-OPT v0.1 does not support sparse gradients")
+                    raise RuntimeError("CLAUSE-OPT v0.2 does not support sparse gradients")
 
                 chosen = algorithm
                 if chosen == "auto":
@@ -143,9 +154,10 @@ class ClauseOpt(Optimizer):
                     trust = self._trust_scale(
                         parameter, update, effective_lr, group["max_update_ratio"], eps
                     )
+                    update.mul_(trust)
                     if decay:
                         parameter.mul_(1.0 - lr * decay)
-                    parameter.add_(update.to(parameter.dtype), alpha=-effective_lr * trust)
+                    parameter.add_(update.to(parameter.dtype), alpha=-effective_lr)
 
                 else:
                     if "step" not in state:
@@ -171,8 +183,9 @@ class ClauseOpt(Optimizer):
                     trust = self._trust_scale(
                         parameter, update, lr, group["max_update_ratio"], eps
                     )
+                    update.mul_(trust)
                     if decay:
                         parameter.mul_(1.0 - lr * decay)
-                    parameter.add_(update.to(parameter.dtype), alpha=-lr * trust)
+                    parameter.add_(update.to(parameter.dtype), alpha=-lr)
 
         return loss
