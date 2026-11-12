@@ -27,7 +27,13 @@ It compares AdamW and CLAUSE-OPT, and includes PyTorch Muon when the installed
 PyTorch build exposes `torch.optim.Muon`. The task, initialization seeds,
 training batches, and evaluation batches are held constant between methods.
 The script reports validation loss and steps per second and writes
-`benchmark-results.json`.
+`benchmark-results.json`. It supports CUDA as well as CPU. On a CUDA machine,
+run the same protocol with:
+
+    python benchmarks/compare_optimizers.py --steps 1000 --seeds 3 --device cuda
+
+The timer synchronizes CUDA before and after training so GPU timings are measured
+correctly. Use the same GPU, model settings, data, and seeds for every optimizer.
 
 The GitHub Actions benchmark runs on CPU. It is a smoke/comparison harness,
 not a claim about GPU throughput or large-language-model quality. A real
