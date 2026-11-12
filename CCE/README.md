@@ -18,7 +18,7 @@ Requirements: Git, GNU Make, and a C++17-capable compiler.
 
 ```bash
 cd CCE
-STOCKFISH_REF=<tag-or-commit> ./build.sh
+STOCKFISH_REF=<tag-or-commit> bash ./build.sh
 ```
 
 If `STOCKFISH_REF` is omitted, the script uses the upstream default branch. For reproducible builds, pass an explicit release tag or commit SHA and retain the resulting revision in the build log.
