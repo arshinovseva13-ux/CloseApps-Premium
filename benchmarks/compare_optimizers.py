@@ -163,7 +163,7 @@ def main():
             "all_finite": all(x["finite"] for x in rows),
         }
     payload = {
-        "note": "Synthetic CPU benchmark only; not evidence of language-model-scale superiority.",
+        "note": "Synthetic benchmark only; not evidence of language-model-scale superiority.",
         "device": str(device),
         "config": vars(args),
         "summary": summary,
