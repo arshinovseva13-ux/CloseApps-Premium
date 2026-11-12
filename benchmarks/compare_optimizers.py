@@ -41,7 +41,7 @@ def make_data(seed: int, batches: int, batch_size: int, seq: int, vocab: int):
     return [(tokens[i], targets[i]) for i in range(batches)]
 
 
-def build_optimizers(model, name):
+def build_optimizers(model, name, matrix_lr_scale=1.0):
     if name == "AdamW":
         return [torch.optim.AdamW(model.parameters(), lr=2e-3, weight_decay=0.01)]
     if name == "CLAUSE-OPT":
@@ -57,7 +57,8 @@ def build_optimizers(model, name):
         return [ClauseOpt([
             {"params": matrix, "algorithm": "matrix"},
             {"params": adaptive, "algorithm": "adaptive"},
-        ], lr=2e-3, weight_decay=0.01, max_update_ratio=0.05)]
+        ], lr=2e-3, weight_decay=0.01, max_update_ratio=0.05,
+            matrix_lr_scale=matrix_lr_scale)]
     if name == "Muon":
         if not hasattr(torch.optim, "Muon"):
             raise RuntimeError("This PyTorch build does not provide torch.optim.Muon")
@@ -74,14 +75,14 @@ def build_optimizers(model, name):
     raise ValueError(name)
 
 
-def run(name, seed, steps, batch_size, seq, vocab, width, device):
+def run(name, seed, steps, batch_size, seq, vocab, width, device, matrix_lr_scale=1.0):
     torch.manual_seed(seed)
     if device.type == "cuda":
         torch.cuda.manual_seed_all(seed)
     else:
         torch.set_num_threads(1)
     model = ToyLanguageModel(vocab, width).to(device)
-    optimizers = build_optimizers(model, name)
+    optimizers = build_optimizers(model, name, matrix_lr_scale)
     train = [(x.to(device), y.to(device))
              for x, y in make_data(seed + 100, steps, batch_size, seq, vocab)]
     valid = [(x.to(device), y.to(device))
@@ -130,6 +131,8 @@ def main():
     parser.add_argument("--vocab", type=int, default=32)
     parser.add_argument("--width", type=int, default=64)
     parser.add_argument("--seeds", type=int, default=3)
+    parser.add_argument("--matrix-lr-scales", default="1,2,4,8",
+                        help="Comma-separated CLAUSE-OPT matrix LR scales to compare")
     parser.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto")
     parser.add_argument("--output", default="benchmark-results.json")
     args = parser.parse_args()
@@ -142,19 +145,28 @@ def main():
         else "cpu"
     )
 
-    names = ["AdamW", "CLAUSE-OPT"]
+    try:
+        matrix_scales = [float(value) for value in args.matrix_lr_scales.split(",")]
+    except ValueError:
+        parser.error("--matrix-lr-scales must be comma-separated numbers")
+    if not matrix_scales or any(not math.isfinite(x) or x <= 0 for x in matrix_scales):
+        parser.error("--matrix-lr-scales values must be finite and positive")
+
+    variants = [("AdamW", 1.0)]
+    variants.extend((f"CLAUSE-OPT x{scale:g}", scale) for scale in matrix_scales)
     if hasattr(torch.optim, "Muon"):
-        names.append("Muon")
+        variants.append(("Muon", 1.0))
     results = []
     for seed in range(args.seeds):
-        for name in names:
+        for name, scale in variants:
             result = run(name, 1234 + seed, args.steps, args.batch_size,
-                         args.seq, args.vocab, args.width, device)
+                         args.seq, args.vocab, args.width, device, scale)
+            result["matrix_lr_scale"] = scale if name.startswith("CLAUSE-OPT") else None
             print(json.dumps(result, sort_keys=True), flush=True)
             results.append(result)
 
     summary = {}
-    for name in names:
+    for name, _ in variants:
         rows = [row for row in results if row["optimizer"] == name]
         summary[name] = {
             "runs": len(rows),
