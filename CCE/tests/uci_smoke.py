@@ -18,7 +18,7 @@ proc = subprocess.Popen(
 )
 
 def send(command):
-    proc.stdin.write(command + "\\n")
+    proc.stdin.write(command + "\n")
     proc.stdin.flush()
 
 def wait_for(pattern, label):
@@ -38,8 +38,8 @@ try:
     wait_for(re.compile(r"^readyok$"), "readyok")
     send("position startpos")
     send("go depth 8")
-    bestmove = wait_for(re.compile(r"^bestmove\\s+[a-h][1-8][a-h][1-8][qrbn]?"), "bestmove")
-    if not re.match(r"^bestmove\\s+[a-h][1-8][a-h][1-8][qrbn]?(?:\\s|$)", bestmove):
+    bestmove = wait_for(re.compile(r"^bestmove\s+[a-h][1-8][a-h][1-8][qrbn]?"), "bestmove")
+    if not re.match(r"^bestmove\s+[a-h][1-8][a-h][1-8][qrbn]?(?:\s|$)", bestmove):
         raise RuntimeError(f"Malformed bestmove response: {bestmove}")
 finally:
     if proc.poll() is None:
