@@ -33,10 +33,12 @@ class ToyLanguageModel(nn.Module):
 
 def make_data(seed: int, batches: int, batch_size: int, seq: int, vocab: int):
     generator = torch.Generator().manual_seed(seed)
-    data = torch.randint(vocab, (batches, batch_size, seq + 1), generator=generator)
+    # Generate inputs and targets separately: in-place assignment between
+    # overlapping tensor views can raise a PyTorch overlap error.
+    tokens = torch.randint(vocab, (batches, batch_size, seq), generator=generator)
     # A fixed next-token transformation creates a learnable, reproducible task.
-    data[:, :, 1:] = (data[:, :, :-1] + 1) % vocab
-    return [(x[:, :-1], x[:, 1:]) for x in data]
+    targets = (tokens + 1) % vocab
+    return [(tokens[i], targets[i]) for i in range(batches)]
 
 
 def build_optimizers(model, name):
@@ -121,6 +123,8 @@ def main():
     parser.add_argument("--seeds", type=int, default=3)
     parser.add_argument("--output", default="benchmark-results.json")
     args = parser.parse_args()
+    if min(args.steps, args.batch_size, args.seq, args.vocab, args.width, args.seeds) < 1:
+        parser.error("--steps, --batch-size, --seq, --vocab, --width, and --seeds must all be positive")
 
     names = ["AdamW", "CLAUSE-OPT"]
     if hasattr(torch.optim, "Muon"):
