@@ -15,12 +15,12 @@ command -v c++ >/dev/null 2>&1 || { echo "ERROR: a C++ compiler is required." >&
 mkdir -p "$BUILD_DIR"
 SOURCE_DIR="$BUILD_DIR/Stockfish"
 
-if [[ -d "$SOURCE_DIR/.git" ]]; then
-  git -C "$SOURCE_DIR" fetch --depth 1 origin "$STOCKFISH_REF"
-  git -C "$SOURCE_DIR" checkout --detach FETCH_HEAD
-else
-  git clone --depth 1 --branch "$STOCKFISH_REF" "$UPSTREAM" "$SOURCE_DIR"
+if [[ ! -d "$SOURCE_DIR/.git" ]]; then
+  git clone --filter=blob:none "$UPSTREAM" "$SOURCE_DIR"
 fi
+
+git -C "$SOURCE_DIR" fetch --depth 1 origin "$STOCKFISH_REF"
+git -C "$SOURCE_DIR" checkout --detach FETCH_HEAD
 
 REVISION="$(git -C "$SOURCE_DIR" rev-parse HEAD)"
 echo "CCE upstream: $UPSTREAM"
