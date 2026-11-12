@@ -1,4 +1,7 @@
-"""Small deterministic optimizer comparison; not a substitute for model-scale runs."""
+"""Small deterministic optimizer comparison; not a substitute for model-scale runs.
+
+The CI job is CPU-only; repeat this protocol on the target GPU before drawing conclusions.
+"""
 from __future__ import annotations
 
 import argparse
