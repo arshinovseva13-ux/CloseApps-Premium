@@ -27,8 +27,7 @@ jobs:
           JOBS: 2
           ARCH: x86-64
         run: |
-          chmod +x CCE/build.sh
-          CCE/build.sh
+          bash CCE/build.sh
 
       - name: Verify UCI handshake
         run: |
