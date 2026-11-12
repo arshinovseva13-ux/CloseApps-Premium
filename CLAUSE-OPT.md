@@ -1,4 +1,4 @@
-# CLAUSE-OPT v0.1
+# CLAUSE-OPT v0.2
 
 Experimental hybrid optimizer for Clause Astra, stored in CloseApps-Premium.
 
@@ -13,6 +13,9 @@ Experimental hybrid optimizer for Clause Astra, stored in CloseApps-Premium.
 - Optional update trust cap, a safety heuristic that is not yet proven
   to improve model quality.
 - FP32 optimizer states and FP32 matrix calculations.
+- Device-side trust scaling to avoid a scalar GPU-to-CPU synchronization.
+- Validation of optimizer hyperparameters and explicit rejection of
+  non-floating-point parameters and sparse gradients.
 
 ## Limitations
 
