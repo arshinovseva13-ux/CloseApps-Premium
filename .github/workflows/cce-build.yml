@@ -1,0 +1,40 @@
+name: CCE Stockfish build
+
+on:
+  push:
+    paths:
+      - "CCE/**"
+      - ".github/workflows/cce-build.yml"
+  pull_request:
+    paths:
+      - "CCE/**"
+      - ".github/workflows/cce-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out CCE
+        uses: actions/checkout@v4
+
+      - name: Build upstream Stockfish through CCE
+        env:
+          STOCKFISH_REF: master
+          JOBS: 2
+          ARCH: x86-64
+        run: bash CCE/build.sh
+
+      - name: Check Python syntax
+        run: python3 -m py_compile CCE/cce.py CCE/tests/uci_smoke.py CCE/bench/match.py CCE/bench/statistics.py
+
+      - name: Run benchmark statistics tests
+        run: |
+          cd CCE/bench
+          python3 -m unittest -v test_statistics.py
+
+      - name: Verify CCE UCI adapter
+        run: python3 CCE/tests/uci_smoke.py CCE/dist/stockfish
