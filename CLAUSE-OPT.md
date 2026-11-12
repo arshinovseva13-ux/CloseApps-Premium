@@ -17,10 +17,28 @@ Experimental hybrid optimizer for Clause Astra, stored in CloseApps-Premium.
 - Validation of optimizer hyperparameters and explicit rejection of
   non-floating-point parameters and sparse gradients.
 
+## Benchmarking
+
+Run the deterministic synthetic comparison:
+
+    python benchmarks/compare_optimizers.py --steps 100 --seeds 3
+
+It compares AdamW and CLAUSE-OPT, and includes PyTorch Muon when the installed
+PyTorch build exposes `torch.optim.Muon`. The task, initialization seeds,
+training batches, and evaluation batches are held constant between methods.
+The script reports validation loss and steps per second and writes
+`benchmark-results.json`.
+
+The GitHub Actions benchmark runs on CPU. It is a smoke/comparison harness,
+not a claim about GPU throughput or large-language-model quality. A real
+Clause Astra experiment must use the same model, tokenized data, token budget,
+hardware, and multiple seeds for every optimizer.
+
 ## Limitations
 
 This is a research prototype, not a demonstrated state-of-the-art optimizer.
-It has not yet been benchmarked against AdamW, Muon, or SOAP on Clause Astra.
+It has not yet been benchmarked at Clause Astra model scale. Synthetic task
+results must not be treated as proof of general language-model superiority.
 Automatic routing is a starting heuristic. Embeddings and output heads should
 usually be assigned to the adaptive path until experiments justify otherwise.
 
@@ -62,7 +80,7 @@ and evaluation methodology.
     optimizer.step()
     optimizer.zero_grad(set_to_none=True)
 
-## Next experiments
+## Research protocol
 
 1. Validate numerical behavior on synthetic matrices.
 2. Compare equal-token and equal-compute training against AdamW and Muon.
