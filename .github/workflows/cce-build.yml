@@ -29,8 +29,6 @@ jobs:
         run: |
           bash CCE/build.sh
 
-      - name: Verify UCI handshake
+      - name: Verify CCE UCI adapter
         run: |
-          printf 'uci\nisready\nquit\n' | CCE/dist/stockfish | tee /tmp/cce-uci.log
-          grep -q '^uciok$' /tmp/cce-uci.log
-          grep -q '^readyok$' /tmp/cce-uci.log
+          python3 CCE/tests/uci_smoke.py CCE/dist/stockfish
