@@ -1,17 +1,20 @@
 # CCE — Close Chess Engine
 
-CCE is the chess-engine project hosted inside CloseApps-Premium. The first implementation phase uses the official Stockfish engine as its playing/search core, as explicitly selected for this project.
+CCE is the chess-engine project hosted inside CloseApps-Premium. The current playing core is the official Stockfish engine. CCE-specific work is kept separate from upstream source.
 
 ## Current status
 
-- [x] Create an isolated CCE workspace in the repository.
-- [x] Add a reproducible build entry point that checks out upstream Stockfish and builds it.
-- [x] Add a CCE-prefixed UCI adapter and automated protocol smoke test.
-- [x] Add a paired-color UCI match runner that records PGN and benchmark settings.
-- [ ] Run a sufficiently large baseline match and establish confidence intervals.
-- [ ] Evaluate proposed engine changes with repeatable self-play tests before adopting them.
+- [x] Reproducible upstream Stockfish build entry point.
+- [x] CCE-prefixed UCI adapter and automated protocol smoke test.
+- [x] Paired-color match runner with PGN output.
+- [x] Same-opening, color-reversed match pairs.
+- [x] Score-based Elo estimate with paired bootstrap 95% interval.
+- [x] Unit tests for benchmark statistics in CI.
+- [ ] Run a long baseline match on fixed hardware and archive its PGN and settings.
+- [ ] Develop and test independent search/evaluation changes.
+- [ ] Train or develop a CCE-specific evaluation network (NNUE) and validate it against the unchanged baseline.
 
-**Important:** this first milestone is an integration scaffold, not a new chess algorithm or a claim that CCE is stronger than Stockfish. Until CCE has independently tested changes, its playing strength is the strength of the exact upstream Stockfish revision built by the script.
+**Important:** CCE is not currently stronger than Stockfish. The adapter and benchmark infrastructure do not alter chess search or evaluation. An Elo estimate from a small match is exploratory and is not a verified engine rating.
 
 ## Build (Linux)
 
@@ -22,8 +25,6 @@ cd CCE
 STOCKFISH_REF=<tag-or-commit> bash ./build.sh
 ```
 
-If `STOCKFISH_REF` is omitted, the script uses the upstream default branch. For reproducible builds, pass an explicit release tag or commit SHA and retain the resulting revision in the build log.
-
 Optional environment variables:
 
 - `STOCKFISH_REF`: upstream tag, branch, or commit (default: `master`).
@@ -31,27 +32,44 @@ Optional environment variables:
 - `JOBS`: parallel build jobs (default: 2).
 - `BUILD_DIR`: temporary source/build directory (default: `CCE/.build`).
 
-The executable is copied to `CCE/dist/stockfish`. Start the CCE UCI adapter with `python3 CCE/cce.py` (or set `CCE_ENGINE_PATH` to another Stockfish-compatible executable).
+The executable is copied to `CCE/dist/stockfish`. Start the CCE UCI adapter with `python3 CCE/cce.py` or set `CCE_ENGINE_PATH`.
 
-## CCE UCI adapter
+## Strength benchmark
 
-`cce.py` launches the Stockfish backend and exposes it through UCI as `CCE (Stockfish backend)`. It maps `CCE Threads`, `CCE Hash`, and `CCE Skill Level` to the corresponding backend options. The adapter does not change Stockfish search or evaluation strength; it is an integration layer, not a new engine core.
+Install dependencies:
 
-## Strength testing
+```bash
+python3 -m pip install -r CCE/requirements-bench.txt
+```
 
-Install the optional benchmark dependency with `python3 -m pip install -r CCE/requirements-bench.txt`. Example: `python3 CCE/bench/match.py --reference CCE/dist/stockfish --games 20 --move-time 0.2`. The default candidate is the CCE adapter; the reference is the direct Stockfish executable. Games are paired by color and saved as PGN. Increase the game count and use SPRT or confidence intervals before accepting any claimed strength change. Tiny matches are smoke tests, not evidence of superiority.
+Run 200 games with a fixed opening suite:
+
+```bash
+python3 CCE/bench/match.py \
+  --reference CCE/dist/stockfish \
+  --games 200 \
+  --move-time 0.2 \
+  --threads 1 \
+  --hash 64 \
+  --openings-file CCE/bench/openings.txt \
+  --pgn CCE/bench/results.pgn
+```
+
+The opening file contains one line per opening, expressed as space-separated UCI moves from the standard initial position. Blank lines and lines beginning with `#` are ignored. Every opening is played twice: once with CCE as White and once with CCE as Black. This reduces color and opening bias.
+
+The runner reports W-D-L, score, a score-based Elo estimate, and a paired bootstrap 95% interval. The bootstrap resamples complete color-reversed pairs, not individual games. The interval is still an approximation: it does not replace a properly designed SPRT, and very small samples are not evidence of a strength gain. For serious testing, use hundreds or thousands of games, fixed hardware, identical time controls and settings, multiple opening positions, and a validated SPRT workflow.
+
+## Benchmark methodology
+
+- Keep the exact Stockfish commit, compiler, architecture, hardware, hash, threads, and time control with every run.
+- Compare against the unchanged baseline binary built from the same pinned upstream revision.
+- Use paired color reversals and a diverse, fixed opening suite.
+- Never infer strength from depth, nodes, one game, or a tiny match.
+- Do not claim an improvement unless repeated tests show a statistically credible result.
 
 ## Upstream and licensing
 
 - Upstream source: https://github.com/official-stockfish/Stockfish
 - Upstream license: GNU General Public License v3.0 (GPL-3.0).
 
-CCE must preserve Stockfish copyright notices and license terms. If a Stockfish binary or modified Stockfish source is distributed, provide the corresponding complete source code and GPLv3 license in the manner required by GPLv3. Do not describe upstream Stockfish code as original CCE code. Review the legal and distribution model before bundling it into any CloseApps-Premium product.
-
-## Development policy
-
-1. Pin exact upstream revisions for release builds.
-2. Keep CCE-specific integration code clearly separated from upstream source.
-3. Do not claim strength improvements from search depth, node count, or a single game.
-4. Test every playing-strength change with reproducible self-play/SPRT testing against the unchanged baseline.
-5. Keep benchmark hardware, compiler, architecture, network, time control, and test results with each candidate change.
+CCE must preserve Stockfish copyright notices and license terms. If a Stockfish binary or modified Stockfish source is distributed, provide the corresponding complete source code and GPLv3 license as required. Do not describe upstream Stockfish code as original CCE code. Review the legal and distribution model before bundling it into any CloseApps-Premium product.
