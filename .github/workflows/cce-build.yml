@@ -30,7 +30,7 @@ jobs:
           bash CCE/build.sh
 
       - name: Check Python syntax
-        run: python3 -m py_compile CCE/cce.py CCE/tests/uci_smoke.py
+        run: python3 -m py_compile CCE/cce.py CCE/tests/uci_smoke.py CCE/bench/match.py
 
       - name: Verify CCE UCI adapter
         run: python3 CCE/tests/uci_smoke.py CCE/dist/stockfish
