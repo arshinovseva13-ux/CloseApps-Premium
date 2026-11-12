@@ -36,7 +36,7 @@ jobs:
           python -m pip install numpy pytest
           python -m pip install -e . --no-deps
       - name: Run tests
-        run: pytest -q
+        run: python -m pytest -q
       - name: Run controlled synthetic comparison
         run: python benchmarks/compare_optimizers.py --steps 100 --seeds 3 --device cpu
       - name: Upload benchmark results
