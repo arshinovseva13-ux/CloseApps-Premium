@@ -52,33 +52,57 @@ def main() -> int:
 
     assert backend.stdin is not None
     assert backend.stdout is not None
-    output_queue: queue.Queue[str | None] = queue.Queue()
+    events: queue.Queue[tuple[str, str | None]] = queue.Queue()
 
     def read_backend() -> None:
         try:
             for raw in backend.stdout:
-                output_queue.put(raw.rstrip("\r\n"))
+                events.put(("backend", raw.rstrip("\r\n")))
         finally:
-            output_queue.put(None)
+            events.put(("backend_eof", None))
 
-    reader = threading.Thread(target=read_backend, daemon=True)
-    reader.start()
+    def read_stdin() -> None:
+        for raw in sys.stdin:
+            events.put(("command", raw.rstrip("\r\n")))
+        events.put(("stdin_eof", None))
+
+    threading.Thread(target=read_backend, daemon=True).start()
+    threading.Thread(target=read_stdin, daemon=True).start()
 
     def send_backend(command: str) -> None:
-        if backend.poll() is not None:
-            return
-        backend.stdin.write(command + "\n")
-        backend.stdin.flush()
+        if backend.poll() is None:
+            backend.stdin.write(command + "\n")
+            backend.stdin.flush()
 
-    def relay_backend() -> bool:
-        """Relay queued backend output; return False after backend EOF."""
+    try:
         while True:
-            try:
-                line = output_queue.get_nowait()
-            except queue.Empty:
-                return True
-            if line is None:
-                return False
+            event, payload = events.get()
+            if event == "backend_eof":
+                if backend.poll() is None:
+                    continue
+                break
+            if event == "stdin_eof":
+                send_backend("quit")
+                break
+            if event == "command":
+                command = (payload or "").strip()
+                if not command:
+                    continue
+                if command == "quit":
+                    send_backend("quit")
+                    break
+                if command.startswith("setoption name "):
+                    match = re.match(r"setoption name (.+?) value (.+)$", command)
+                    if match:
+                        name, value = match.groups()
+                        backend_name = OPTION_MAP.get(name)
+                        if backend_name:
+                            send_backend(f"setoption name {backend_name} value {value}")
+                            continue
+                send_backend(command)
+                continue
+
+            line = payload or ""
             if line.startswith("id "):
                 continue
             if line.startswith("option name "):
@@ -94,47 +118,19 @@ def main() -> int:
                 emit("uciok")
             else:
                 emit(line)
-
-    try:
-        while True:
-            relay_backend()
-            command = sys.stdin.readline()
-            if command == "":
-                break
-            command = command.strip()
-            if not command:
-                continue
-
-            if command == "quit":
-                send_backend("quit")
-                break
-            if command == "uci":
-                send_backend("uci")
-                continue
-
-            if command.startswith("setoption name "):
-                match = re.match(r"setoption name (.+?) value (.+)$", command)
-                if match:
-                    name, value = match.groups()
-                    backend_name = OPTION_MAP.get(name)
-                    if backend_name:
-                        send_backend(f"setoption name {backend_name} value {value}")
-                        continue
-            send_backend(command)
-
-        try:
-            backend.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            backend.terminate()
-            try:
-                backend.wait(timeout=2)
-            except subprocess.TimeoutExpired:
-                backend.kill()
-                backend.wait()
     finally:
         if backend.poll() is None:
-            backend.terminate()
-            backend.wait(timeout=2)
+            try:
+                backend.stdin.write("quit\n")
+                backend.stdin.flush()
+                backend.wait(timeout=5)
+            except (BrokenPipeError, subprocess.TimeoutExpired):
+                backend.terminate()
+                try:
+                    backend.wait(timeout=2)
+                except subprocess.TimeoutExpired:
+                    backend.kill()
+                    backend.wait()
     return 0
 
 if __name__ == "__main__":
