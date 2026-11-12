@@ -1,7 +1,7 @@
 name: CLAUSE-OPT tests and benchmark
 
 concurrency:
-  group: clause-opt-${{ github.workflow }}-${{ github.ref }}
+  group: clause-opt-${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 on:
