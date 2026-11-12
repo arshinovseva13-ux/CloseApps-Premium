@@ -5,13 +5,6 @@ concurrency:
   cancel-in-progress: true
 
 on:
-  push:
-    paths:
-      - "clause_opt/**"
-      - "tests/**"
-      - "benchmarks/**"
-      - "pyproject.toml"
-      - ".github/workflows/clause-opt-tests.yml"
   pull_request:
     paths:
       - "clause_opt/**"
