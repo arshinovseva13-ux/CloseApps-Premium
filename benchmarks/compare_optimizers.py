@@ -74,15 +74,22 @@ def build_optimizers(model, name):
     raise ValueError(name)
 
 
-def run(name, seed, steps, batch_size, seq, vocab, width):
+def run(name, seed, steps, batch_size, seq, vocab, width, device):
     torch.manual_seed(seed)
-    torch.set_num_threads(1)
-    model = ToyLanguageModel(vocab, width)
+    if device.type == "cuda":
+        torch.cuda.manual_seed_all(seed)
+    else:
+        torch.set_num_threads(1)
+    model = ToyLanguageModel(vocab, width).to(device)
     optimizers = build_optimizers(model, name)
-    train = make_data(seed + 100, steps, batch_size, seq, vocab)
-    valid = make_data(seed + 200, 8, batch_size, seq, vocab)
+    train = [(x.to(device), y.to(device))
+             for x, y in make_data(seed + 100, steps, batch_size, seq, vocab)]
+    valid = [(x.to(device), y.to(device))
+             for x, y in make_data(seed + 200, 8, batch_size, seq, vocab)]
     criterion = nn.CrossEntropyLoss()
 
+    if device.type == "cuda":
+        torch.cuda.synchronize(device)
     start = time.perf_counter()
     model.train()
     for tokens, targets in train:
@@ -93,6 +100,8 @@ def run(name, seed, steps, batch_size, seq, vocab, width):
         loss.backward()
         for optimizer in optimizers:
             optimizer.step()
+    if device.type == "cuda":
+        torch.cuda.synchronize(device)
     elapsed = time.perf_counter() - start
 
     model.eval()
@@ -121,10 +130,17 @@ def main():
     parser.add_argument("--vocab", type=int, default=32)
     parser.add_argument("--width", type=int, default=64)
     parser.add_argument("--seeds", type=int, default=3)
+    parser.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto")
     parser.add_argument("--output", default="benchmark-results.json")
     args = parser.parse_args()
     if min(args.steps, args.batch_size, args.seq, args.vocab, args.width, args.seeds) < 1:
         parser.error("--steps, --batch-size, --seq, --vocab, --width, and --seeds must all be positive")
+    if args.device == "cuda" and not torch.cuda.is_available():
+        parser.error("--device cuda was requested, but CUDA is not available")
+    device = torch.device(
+        "cuda" if args.device == "cuda" or (args.device == "auto" and torch.cuda.is_available())
+        else "cpu"
+    )
 
     names = ["AdamW", "CLAUSE-OPT"]
     if hasattr(torch.optim, "Muon"):
@@ -133,7 +149,7 @@ def main():
     for seed in range(args.seeds):
         for name in names:
             result = run(name, 1234 + seed, args.steps, args.batch_size,
-                         args.seq, args.vocab, args.width)
+                         args.seq, args.vocab, args.width, device)
             print(json.dumps(result, sort_keys=True), flush=True)
             results.append(result)
 
@@ -148,7 +164,7 @@ def main():
         }
     payload = {
         "note": "Synthetic CPU benchmark only; not evidence of language-model-scale superiority.",
-        "device": "cpu",
+        "device": str(device),
         "config": vars(args),
         "summary": summary,
         "runs": results,
