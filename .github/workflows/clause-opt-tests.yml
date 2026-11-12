@@ -1,21 +1,24 @@
-name: CLAUSE-OPT tests
+name: CLAUSE-OPT tests and benchmark
 
 on:
   push:
     paths:
       - "clause_opt/**"
       - "tests/**"
+      - "benchmarks/**"
       - "pyproject.toml"
       - ".github/workflows/clause-opt-tests.yml"
   pull_request:
     paths:
       - "clause_opt/**"
       - "tests/**"
+      - "benchmarks/**"
       - "pyproject.toml"
       - ".github/workflows/clause-opt-tests.yml"
+  workflow_dispatch:
 
 jobs:
-  test:
+  test-and-benchmark:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -29,3 +32,10 @@ jobs:
           python -m pip install -e .
       - name: Run tests
         run: pytest -q
+      - name: Run controlled synthetic comparison
+        run: python benchmarks/compare_optimizers.py --steps 100 --seeds 3
+      - name: Upload benchmark results
+        uses: actions/upload-artifact@v4
+        with:
+          name: clause-opt-benchmark-results
+          path: benchmark-results.json
