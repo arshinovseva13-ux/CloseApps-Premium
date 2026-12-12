@@ -1,7 +1,35 @@
-# CloseApps Premium
+# Белая линия — фрирайд
 
-Repository bootstrap is complete. The licensing source workspace is currently delivered as a ZIP attachment in the ChatGPT conversation; it has **not yet been committed into this repository**.
+**«Белая линия»** — браузерная 3D-игра о скоростном спуске по заснеженному горному склону. Управляйте движением, выбирайте траекторию, набирайте скорость и выполняйте трюки в воздухе.
 
-Next repository step: unpack `CloseApps-Premium-Server-Integration.zip` into the repository root, review the source, then run the included GitHub Actions checks (`cargo fmt`, `cargo test`, and `cargo clippy`) before deployment.
+## Возможности
 
-The project is not production-ready yet. PostgreSQL repositories, API routes, account/OTP flow, device activation, lease-refresh orchestration, admin API, worker, payment integration, Windows DPAPI client, and Tauri plugin are still planned phases. Never commit private signing keys or production tokens.
+- 3D-окружение с горным рельефом, снегом и трамплинами.
+- Спуск с управлением кантами, торможением и прыжками.
+- Вращения и грэбы с начислением очков за успешное приземление.
+- Смена камеры, настройка качества графики и переключение звука.
+- Сенсорное управление на телефонах и планшетах.
+
+## Управление
+
+| Клавиша | Действие |
+| --- | --- |
+| `W` или `↑` | Начать спуск / ускорение |
+| `A` и `D` | Поворот и вращение |
+| `S` | Торможение |
+| `Пробел` | Зажать для прыжка, отпустить для отталкивания |
+| `Z` и `X` | Грэбы |
+| `C` | Сменить камеру |
+| `Q` | Переключить качество графики |
+| `M` | Включить или выключить звук |
+| `Esc` | Пауза |
+
+На сенсорных устройствах используйте экранные кнопки.
+
+## Запуск
+
+Откройте [`index.html`](./index.html) в браузере. Игра размещена в одном HTML-файле; библиотека Three.js включена в файл.
+
+---
+
+Проект: **CloseApps Premium**.
